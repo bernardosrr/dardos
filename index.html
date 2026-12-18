@@ -160,7 +160,14 @@ table.cr td .m3{color:var(--ok-t)}
 .g-cricket .r .k .dots{margin-top:1px}
 .g-cricket .bot .k{height:38px}
 .g-cricket .visit{margin:5px 0}
-.g-cricket .r{min-height:30px}
+.g-cricket .r{min-height:26px}
+.g-cricket .r .k{flex-direction:row;gap:5px}
+.g-cricket .r .k .dots,.g-cricket .bot .k .dots{margin:0;font-size:11px}
+.g-cricket .bot .k{flex-direction:row;gap:4px}
+.visit.vc{display:flex;align-items:center;gap:10px}
+.visit.vc .who{font-size:12px;color:var(--muted);line-height:1.15;min-width:0;max-width:34%}
+.visit.vc .who b{display:block;font-size:15px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.visit.vc .slots{flex:1;margin-top:0}
 table.cr td,table.cr tbody th{line-height:1}
 table.cr .mk{display:block;height:1em;line-height:1em;overflow:visible}
 @media (max-height:740px){
@@ -442,7 +449,7 @@ const MK=['','/','✕','ⓧ'];
 function sideMpr(S,i){const d=S.stats[i].reduce((a,x)=>a+x.darts,0),m=S.stats[i].reduce((a,x)=>a+x.marks,0);return d?(m/d*3).toFixed(2).replace('.',','):'–'}
 function renderCrBoard(cfg,S,cur){
   const L=S.leg,o=L.order;
-  const head=o.map(i=>`<th class="${i===cur?'on':''}"><span class="nm">${nameHtml(cfg,i,i===cur?S.rot[i]:-1)}</span>${cfg.cricketMode!=='noscore'?`<span class="pts">${L.c[i].pts}</span>`:''}<span class="lg">${lsLine(cfg,S,i)}</span><span class="lg">MPR ${sideMpr(S,i)}</span></th>`).join('');
+  const head=o.map(i=>`<th class="${i===cur?'on':''}"><span class="nm">${nameHtml(cfg,i,i===cur?S.rot[i]:-1)}</span>${cfg.cricketMode!=='noscore'?`<span class="pts">${L.c[i].pts}</span>`:''}<span class="lg">${lsLine(cfg,S,i)} · MPR ${sideMpr(S,i)}</span></th>`).join('');
   const rows=CR_T.map(t=>{const dead=o.every(i=>L.c[i].m[t]>=3);
     return`<tr class="${dead?'dead':''}"><th>${t===25?'Bull':t}</th>${o.map(i=>{const m=L.c[i].m[t];return`<td class="${i===cur?'on':''}"><span class="mk${m===3?' m3':''}">${MK[m]}</span></td>`}).join('')}</tr>`}).join('');
   return`<div class="card board" style="margin-bottom:0"><div class="card-h"><span>${S.over?'Jogo terminado':(cfg.sets>1?`Set ${S.setNo} · `:'')+`Leg ${S.legNo}`}${roundTxt(cfg,S)}</span><small>1º a ${cfg.legs}${cfg.sets>1?` · ${cfg.sets} sets`:''}</small></div>
@@ -464,8 +471,7 @@ function renderVisit(cfg,S,cur){
       else{const r3=checkout(x.score,3,cfg.outMode);co=`<div class="co none">${r3?`Sem finalização com ${dl} dardo${dl>1?'s':''}`:'Sem finalização possível nesta volta'}</div>`}
     }
   }else{
-    const marks=v.reduce((a,d)=>a+(CR_T.includes(d.n)?d.m:0),0);
-    tot=`Marcas: <b>${marks}</b>`;
+    return`<section class="visit vc"><span class="who">Vez de<b>${esc(pn)}</b></span><div class="slots">${slots}</div></section>`;
   }
   return`<section class="visit"><div class="vhead"><span>Vez de <b>${esc(pn)}</b></span><span>${tot}</span></div>
     <div class="slots">${slots}</div>${co}</section>`;
