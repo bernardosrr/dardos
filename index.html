@@ -37,13 +37,16 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 .top .sub{color:var(--muted);font-size:14px;text-align:right}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:14px}
 .card-h{background:var(--head);color:var(--head-t);font-weight:600;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.card-h small{font-weight:500;opacity:.85}
+.card-h small{font-weight:500;opacity:.85;white-space:nowrap}
+.last-r{color:var(--accent);font-weight:700}
+@media (prefers-color-scheme:dark){.last-r{color:#B3261E}}
 .card-b{padding:14px 16px}
 .lbl{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:500}
 .lbl:first-child{margin-top:0}
 .hint{font-size:13px;color:var(--muted);margin:10px 0 0}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{flex:1;min-width:0;padding:10px 8px;border-radius:9px;background:var(--s);color:var(--s-t);font-weight:500;white-space:nowrap}
+.seg.auto button{flex:1 1 auto;padding:10px 10px}
 .seg button.on{background:var(--p);color:var(--p-t)}
 .inp{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;margin-top:8px}
 .inp:focus{outline:2px solid var(--s);outline-offset:0}
@@ -126,7 +129,7 @@ table.cr td .m3{color:var(--ok-t)}
 .bot .k.und{background:var(--d);color:var(--d-t);border-color:transparent;font-size:16px;font-weight:600}
 .k:disabled{opacity:.35}
 
-.toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-10px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;padding:14px 24px;border-radius:14px;font-size:22px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:20;white-space:nowrap}
+.toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-10px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;padding:14px 24px;border-radius:14px;font-size:22px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:20;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.bust{background:var(--d);color:var(--d-t)}
 .toast.good{background:var(--ok);color:var(--ok-t)}
@@ -194,7 +197,7 @@ function replay(cfg,darts){
   return S;
 }
 function startLeg(S,cfg,order){
-  S.leg={order,pos:0,visit:[],vs:null,last:cfg.sides.map(()=>null),
+  S.leg={order,pos:0,round:1,visit:[],vs:null,last:cfg.sides.map(()=>null),
     x:cfg.sides.map(()=>({score:cfg.start,isIn:cfg.inMode==='straight'})),
     c:cfg.sides.map(()=>({m:{20:0,19:0,18:0,17:0,16:0,15:0,25:0},pts:0}))};
 }
@@ -256,22 +259,28 @@ function throwDart(S,cfg,d){
     L.visit=[];
     S.rot[side]=(pi+1)%cfg.sides[side].players.length;
     if(winner>=0)endLeg(S,cfg,winner);
-    else L.pos=(L.pos+1)%L.order.length;
+    else{L.pos=(L.pos+1)%L.order.length;
+      if(L.pos===0){L.round++;if(cfg.rounds&&L.round>cfg.rounds)endLeg(S,cfg,null,true)}}
   }
 }
-function endLeg(S,cfg,w){
+/* ordena os lados do melhor para o pior; empates mantêm a ordem de jogo da leg */
+function rankSides(cfg,L,list){
+  const o=list.slice();
+  if(cfg.game==='x01')o.sort((a,b)=>L.x[a].score-L.x[b].score);
+  else if(cfg.cricketMode==='standard')o.sort((a,b)=>(L.c[b].pts-L.c[a].pts)||(crMarks(L.c[b])-crMarks(L.c[a])));
+  else if(cfg.cricketMode==='cutthroat')o.sort((a,b)=>(L.c[a].pts-L.c[b].pts)||(crMarks(L.c[b])-crMarks(L.c[a])));
+  else o.sort((a,b)=>crMarks(L.c[b])-crMarks(L.c[a]));
+  return o;
+}
+function endLeg(S,cfg,w,byRounds){
   const L=S.leg;
-  const others=L.order.filter(i=>i!==w);
-  if(cfg.game==='x01')others.sort((a,b)=>L.x[a].score-L.x[b].score);
-  else if(cfg.cricketMode==='standard')others.sort((a,b)=>(L.c[b].pts-L.c[a].pts)||(crMarks(L.c[b])-crMarks(L.c[a])));
-  else if(cfg.cricketMode==='cutthroat')others.sort((a,b)=>(L.c[a].pts-L.c[b].pts)||(crMarks(L.c[b])-crMarks(L.c[a])));
-  else others.sort((a,b)=>crMarks(L.c[b])-crMarks(L.c[a]));
-  const rank=[w,...others];
+  const rank=w==null?rankSides(cfg,L,L.order):[w,...rankSides(cfg,L,L.order.filter(i=>i!==w))];
+  w=rank[0];
   S.legs[w]++;S.legResults.push({set:S.setNo,leg:S.legNo,winner:w});
-  const ev={type:'leg',side:w};
+  const ev={type:'leg',side:w,byRounds:!!byRounds};
   if(S.legs[w]>=cfg.legs){
     S.sets[w]++;
-    if(S.sets[w]>=cfg.sets){S.over=true;S.winner=w;S.finalRank=rank;S.event={type:'match',side:w};return}
+    if(S.sets[w]>=cfg.sets){S.over=true;S.winner=w;S.finalRank=rank;S.event={type:'match',side:w,byRounds:!!byRounds};return}
     ev.type='set';S.legs=S.legs.map(()=>0);S.setNo++;S.legNo=0;
   }
   S.legNo++;
@@ -280,7 +289,7 @@ function endLeg(S,cfg,w){
 }
 
 /* ================= estado da app ================= */
-function defSetup(){return{game:'x01',start:'501',custom:'',inMode:'straight',outMode:'double',cricketMode:'standard',legs:3,sets:1,teams:false,
+function defSetup(){return{game:'x01',start:'501',custom:'',inMode:'straight',outMode:'double',cricketMode:'standard',legs:3,sets:1,rounds:'0',teams:false,
   sides:[{p:['','']},{p:['','']}]}}
 let setup=Object.assign(defSetup(),load(LS_SETUP)||{});
 let match=load(LS_MATCH);
@@ -294,11 +303,11 @@ function buildCfg(){
   if(s.game==='x01'&&(!start||start<2||start>9999)){alert('Indica uma pontuação inicial válida (2 a 9999).');return null}
   let k=0;
   const sides=s.sides.map((sd,i)=>({players:(s.teams?[0,1]:[0]).map(j=>{k++;return(sd.p[j]||'').trim()||('Jogador '+k)})}));
-  return{game:s.game,start,inMode:s.inMode,outMode:s.outMode,cricketMode:s.cricketMode,legs:s.legs,sets:s.sets,sides};
+  return{game:s.game,start,inMode:s.inMode,outMode:s.outMode,cricketMode:s.cricketMode,legs:s.legs,sets:s.sets,rounds:parseInt(s.rounds,10)||0,sides};
 }
 
 /* ================= ecrã de configuração ================= */
-function seg(k,v,opts){return`<div class="seg">${opts.map(([ov,l])=>`<button data-act="set" data-k="${k}" data-v="${ov}" class="${String(v)===ov?'on':''}">${l}</button>`).join('')}</div>`}
+function seg(k,v,opts,cls=''){return`<div class="seg ${cls}">${opts.map(([ov,l])=>`<button data-act="set" data-k="${k}" data-v="${ov}" class="${String(v)===ov?'on':''}">${l}</button>`).join('')}</div>`}
 function renderSetup(){
   const s=setup;
   const crHint={standard:'Fecha 15–20 e Bull com 3 marcas. Marcas extra dão pontos enquanto o adversário não fechar esse número.',
@@ -330,6 +339,8 @@ function renderSetup(){
     <div class="step"><span>Sets para ganhar</span><span class="ctl">
       <button class="ib" data-act="step" data-k="sets" data-v="-1" ${s.sets<=1?'disabled':''}>−</button><b>${s.sets===1?'Sem sets':s.sets}</b>
       <button class="ib" data-act="step" data-k="sets" data-v="1" ${s.sets>=9?'disabled':''}>+</button></span></div>
+    <label class="lbl">Limite de rondas por leg</label>${seg('rounds',s.rounds,[['0','Sem limite'],['10','10'],['15','15'],['20','20'],['25','25']],'auto')}
+    ${s.rounds!=='0'?`<p class="hint">Ao fim da ronda ${s.rounds}, a leg acaba e ganha quem estiver melhor: ${s.game==='x01'?'quem tiver menos pontos por fazer':s.cricketMode==='cutthroat'?'quem tiver menos pontos (desempata quem tiver mais marcas)':s.cricketMode==='noscore'?'quem tiver mais marcas':'quem tiver mais pontos (desempata quem tiver mais marcas)'}. Em empate total, ganha quem lançou primeiro nessa leg.</p>`:''}
     <p class="hint">${s.sets>1?`Ganha quem chegar primeiro a ${s.sets} sets. Cada set é ganho por quem chegar a ${s.legs} legs.`:`Ganha quem chegar primeiro a ${s.legs} leg${s.legs>1?'s':''}.`}</p>
   </div></section>
   <section class="card"><div class="card-h">Jogadores</div><div class="card-b">
@@ -367,9 +378,15 @@ function lastLine(cfg,L,i){
   if(cfg.game==='x01')return`Última — ${who}${ds} ${l.bust?'(bust)':'= '+l.total}`;
   return`Última — ${who}${ds}`;
 }
+function roundTxt(cfg,S){
+  if(S.over)return'';
+  const r=S.leg.round;
+  if(!cfg.rounds)return` · Ronda ${r}`;
+  return r===cfg.rounds?` · <span class="last-r">Última ronda</span>`:` · Ronda ${r}/${cfg.rounds}`;
+}
 function renderX01Board(cfg,S,cur){
   const L=S.leg;
-  return`<div class="card board"><div class="card-h"><span>${S.over?'Jogo terminado':(cfg.sets>1?`Set ${S.setNo} · `:'')+`Leg ${S.legNo}`}</span><small>Primeiro a ${cfg.legs}${cfg.sets>1?` · ${cfg.sets} sets`:''}</small></div>
+  return`<div class="card board"><div class="card-h"><span>${S.over?'Jogo terminado':(cfg.sets>1?`Set ${S.setNo} · `:'')+`Leg ${S.legNo}`}${roundTxt(cfg,S)}</span><small>1º a ${cfg.legs}${cfg.sets>1?` · ${cfg.sets} sets`:''}</small></div>
   ${L.order.map(i=>{const x=L.x[i];const on=i===cur;
     return`<div class="prow ${on?'on':''}"><div class="pinfo">
       <div class="pname">${nameHtml(cfg,i,on?S.rot[i]:-1)}${!x.isIn?`<span class="badge">${cfg.inMode==='double'?'falta duplo':'falta D/T'}</span>`:''}</div>
@@ -384,7 +401,7 @@ function renderCrBoard(cfg,S,cur){
   const rows=CR_T.map(t=>{const dead=o.every(i=>L.c[i].m[t]>=3);
     return`<tr class="${dead?'dead':''}"><th>${t===25?'Bull':t}</th>${o.map(i=>{const m=L.c[i].m[t];return`<td class="${i===cur?'on':''}">${m===3?`<span class="m3">${MK[3]}</span>`:MK[m]}</td>`}).join('')}</tr>`}).join('');
   const meta=o.map(i=>`<div class="pmeta" style="padding:2px 12px">${esc(sideName(cfg,i))} — ${avgLine(cfg,S,i)}${L.last[i]?' · '+lastLine(cfg,L,i):''}</div>`).join('');
-  return`<div class="card board" style="margin-bottom:0"><div class="card-h"><span>${S.over?'Jogo terminado':(cfg.sets>1?`Set ${S.setNo} · `:'')+`Leg ${S.legNo}`}</span><small>Cricket ${CR_L[cfg.cricketMode]} · primeiro a ${cfg.legs}</small></div>
+  return`<div class="card board" style="margin-bottom:0"><div class="card-h"><span>${S.over?'Jogo terminado':(cfg.sets>1?`Set ${S.setNo} · `:'')+`Leg ${S.legNo}`}${roundTxt(cfg,S)}</span><small>1º a ${cfg.legs}${cfg.sets>1?` · ${cfg.sets} sets`:''}</small></div>
   <table class="cr"><thead><tr><th class="tg"></th>${head}</tr></thead><tbody>${rows}</tbody></table>
   <div style="background:var(--surface);border-top:1px solid var(--border);padding:4px 0">${meta}</div></div>`;
 }
@@ -440,7 +457,7 @@ function renderGame(){
   const cfg=match.cfg,S=replay(cfg,match.darts);
   const cur=S.over?-1:S.leg.order[S.leg.pos];
   const title=cfg.game==='x01'?`X01 · ${cfg.start}`:'Cricket';
-  const sub=cfg.game==='x01'?`${IN_L[cfg.inMode]} · ${OUT_L[cfg.outMode]}`:CR_L[cfg.cricketMode];
+  const sub=(cfg.game==='x01'?`${IN_L[cfg.inMode]} · ${OUT_L[cfg.outMode]}`:CR_L[cfg.cricketMode])+(cfg.rounds?` · ${cfg.rounds} rondas`:'');
   $app.innerHTML=`<div class="game">
     <div class="gtop"><div class="t">${title}<small>${sub}</small></div><button class="btn" data-act="quit">Terminar</button></div>
     <div class="scroll">${cfg.game==='x01'?renderX01Board(cfg,S,cur):renderCrBoard(cfg,S,cur)}</div>
@@ -451,8 +468,8 @@ function renderGame(){
     const e=S.event;
     if(e.type==='bust')toast('Bust!','bust');
     else if(e.type==='180')toast('180!','hot');
-    else if(e.type==='leg')toast(`Leg para ${sideName(cfg,e.side)}`,'good');
-    else if(e.type==='set')toast(`Set para ${sideName(cfg,e.side)}`,'good');
+    else if(e.type==='leg')toast(`${e.byRounds?'Fim das rondas · ':''}Leg para ${sideName(cfg,e.side)}`,'good');
+    else if(e.type==='set')toast(`${e.byRounds?'Fim das rondas · ':''}Set para ${sideName(cfg,e.side)}`,'good');
   }
   justThrew=false;
   const on=$app.querySelector('.prow.on');if(on)on.scrollIntoView({block:'nearest'});
